@@ -155,6 +155,7 @@ vpath %.c omnivision/ov12890
 vpath %.c omnivision/ov2735
 vpath %.c omnivision/ov5647
 vpath %.c omnivision/ov5693
+vpath %.c omnivision/ov7251
 vpath %.c omnivision/ov9734
 vpath %.c st/vd550g
 vpath %.c novatek/nt99236
@@ -291,6 +292,10 @@ endif
 
 ifeq ($(sensor), ov5647)
 OBJS += sensor_ov5647_mipi.o
+endif
+
+ifeq ($(sensor), ov7251)
+OBJS += sensor_ov7251_mipi.o
 endif
 
 ifeq ($(sensor), ps5258)
