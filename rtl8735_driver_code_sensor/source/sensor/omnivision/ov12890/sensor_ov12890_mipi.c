@@ -60,9 +60,9 @@ static struct ov12890_status g_status[SUPPORTED_ISP_NUM] = {[0].hdr = LINEAR_MOD
 static const struct fps_info g_ov12890_fps_info_linear[] = {
 /*   FPS    HTS       VTS     PCLK      */
 #if	(BINNING == 0)
-	{8, (2250*2), (3334), (120012000)},
+	{4, (2250*2*2), (3332), (119952000)},
 #else
-	{30, (1200*2), (1667), (120012000)},
+	{30, (1200*2), (1666), (119952000)},
 #endif
 };
 
@@ -1642,15 +1642,15 @@ static int ov12890_get_info(uint32_t isp_id, struct rts_isp_sensor_info *info)
 	i = 0;
 #if(BINNING == 0)	
 	info->modes.mode[i].hdr = LINEAR_MODE;
-	info->modes.mode[i].size.w = 2048;
-	info->modes.mode[i].size.h = 1536;
-	info->modes.mode[i].fps = 8;
+	info->modes.mode[i].size.w = 4032;
+	info->modes.mode[i].size.h = 3024;
+	info->modes.mode[i].fps = 4;
 	i++;
 
 	info->modes.mode[i].hdr = HDR_MODE;
-	info->modes.mode[i].size.w = 2048;
-	info->modes.mode[i].size.h = 1536;
-	info->modes.mode[i].fps = 8;			//@MLCK=24MHz
+	info->modes.mode[i].size.w = 4032;
+	info->modes.mode[i].size.h = 3024;
+	info->modes.mode[i].fps = 4;			//@MLCK=24MHz
 #else
 	info->modes.mode[i].hdr = LINEAR_MODE;
 	info->modes.mode[i].size.w = 2048;     
@@ -1732,11 +1732,11 @@ static int ov12890_get_init_info(uint32_t isp_id,
 #if(BINNING == 0)	
 	info->size.w = 4032;
 	info->size.h = 3024;
-	info->start.x = 992;
-	info->start.y = 744;	
-	info->hts = 2250*2; 
-	info->min_vts = 3334;
-	info->pclk = 120012000;
+	info->start.x = 0;
+	info->start.y = 0;	
+	info->hts = 2250*2*2; 
+	info->min_vts = 3332;
+	info->pclk = 119952000;
 #else	
 	info->size.w = 2048;
 	info->size.h = 1536;
@@ -1744,7 +1744,7 @@ static int ov12890_get_init_info(uint32_t isp_id,
 	info->start.y = 0;	
 	info->hts = 1200*2;
 	info->min_vts = 1666;
-	info->pclk = 120012000;
+	info->pclk = 119952000;
 #endif
 	info->max_vts = 65535 - info->min_vts;			
 
