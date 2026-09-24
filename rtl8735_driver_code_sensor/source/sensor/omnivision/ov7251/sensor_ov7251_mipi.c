@@ -1,7 +1,6 @@
 /*
  * Realtek Semiconductor Corp.
- * Copyright (C) 2017 Grant Shen <grant_shen@realsil.com.cn>
- * Copyright (C) 2019 Sherry Cheng <sherry_cheng@realsil.com.cn>
+ * Copyright (C) 2026 TiewYenHuei <TiewYenHuei@realtek-sg.com>
  */
 
 #include <stdio.h>
@@ -155,7 +154,9 @@ static int ov7251_get_info(uint32_t isp_id, struct rts_isp_sensor_info *info)
 	info->cur_hdr_mode = g_status->hdr;
 
 	i = 0;
-	set_power_item(&up->items[i++], SNR_HCLK, CLK_24M, 2500);
+	set_power_item(&up->items[i++], SNR_RST_GPIO, GPIO_LOW, 0);
+	set_power_item(&up->items[i++], SNR_HCLK, CLK_24M, 10000);
+	set_power_item(&up->items[i++], SNR_RST_GPIO, GPIO_HIGH, 10000);
 	up->num = i;
 
 	i = 0;
