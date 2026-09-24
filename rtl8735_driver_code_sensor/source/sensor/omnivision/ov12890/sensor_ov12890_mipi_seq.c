@@ -11,6 +11,7 @@
 #include <sensor_entry.h>
 #include <rts_isp_sensor_lib.h>
 #include "verify.h"
+#include "sensor_ov12890_res.h"
 
 #if _OV12890_12M_SEQ_SENSOR_
 
@@ -19,11 +20,19 @@
 // #define VERIFY_BUF_ALLOC_IN_VOE
 // #define SENSOR_WIDTH 3072
 // #define SENSOR_HEIGHT 2048
+#if (OV12890_RES_SEL == OV12890_RES_12M)
 #define SENSOR_WIDTH 2112
 #define SENSOR_HEIGHT 1616
 #define SENSOR_HTS 2400
 #define SENSOR_VTS 1800 // VTS should be close to SENSOR_HEIGHT.
 #define SENSOR_FPS 6
+#else
+#define SENSOR_WIDTH 1728
+#define SENSOR_HEIGHT 1328
+#define SENSOR_HTS 2400
+#define SENSOR_VTS 1400 // VTS should be close to SENSOR_HEIGHT.
+#define SENSOR_FPS 6
+#endif
 #define BIT_DEPTH SNR_12BIT
 
 #define ISP_CLK SENSOR_HTS * SENSOR_VTS * SENSOR_FPS

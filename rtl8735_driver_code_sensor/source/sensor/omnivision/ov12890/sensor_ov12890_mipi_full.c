@@ -9,6 +9,7 @@
 #include <isp_reg_lib.h>
 #include <sensor_entry.h>
 #include "rts_isp_sensor_lib.h"
+#include "sensor_ov12890_res.h"
 
 #if _OV12890_12M_SENSOR_
 
@@ -674,10 +675,17 @@ static struct rts_isp_i2c_reg g_ov12890_i2c_init_full_regs[] = {
 		{0x3805,0x8b},
 		{0x3806,0x0c},
 		{0x3807,0x43},
+#if (OV12890_RES_SEL == OV12890_RES_12M)
 		{0x3808,0x0f}, //0x10 0x0f
 		{0x3809,0xc0}, //0x00 0x3c
 		{0x380a,0x0b},
 		{0x380b,0xd0},
+#else
+		{0x3808,0x0c}, //0x10 0x0f
+		{0x3809,0xc0}, //0x00 0x3c
+		{0x380a,0x09},
+		{0x380b,0x90},
+#endif
 		{0x380c,0x08}, //0x04 0x0B
 		{0x380d,0xca}, //0xb0 0xB8
 		{0x380e,0x0d}, 
@@ -1640,7 +1648,8 @@ static int ov12890_get_info(uint32_t isp_id, struct rts_isp_sensor_info *info)
 		return -RTS_ISP_EINVAL;
 
 	i = 0;
-#if(BINNING == 0)	
+#if(BINNING == 0)
+#if (OV12890_RES_SEL == OV12890_RES_12M)
 	info->modes.mode[i].hdr = LINEAR_MODE;
 	info->modes.mode[i].size.w = 4032;
 	info->modes.mode[i].size.h = 3024;
@@ -1651,6 +1660,18 @@ static int ov12890_get_info(uint32_t isp_id, struct rts_isp_sensor_info *info)
 	info->modes.mode[i].size.w = 4032;
 	info->modes.mode[i].size.h = 3024;
 	info->modes.mode[i].fps = 4;			//@MLCK=24MHz
+#else
+	info->modes.mode[i].hdr = LINEAR_MODE;
+	info->modes.mode[i].size.w = 3264;
+	info->modes.mode[i].size.h = 2448;
+	info->modes.mode[i].fps = 4;
+	i++;
+
+	info->modes.mode[i].hdr = HDR_MODE;
+	info->modes.mode[i].size.w = 3264;
+	info->modes.mode[i].size.h = 2448;
+	info->modes.mode[i].fps = 4;			//@MLCK=24MHz
+#endif
 #else
 	info->modes.mode[i].hdr = LINEAR_MODE;
 	info->modes.mode[i].size.w = 2048;     
@@ -1729,15 +1750,25 @@ static int ov12890_get_init_info(uint32_t isp_id,
 	info->interface.bit_depth = SNR_10BIT;
 	info->mipi_behavor = NONE_HDR;
 
-#if(BINNING == 0)	
+#if(BINNING == 0)
+#if (OV12890_RES_SEL == OV12890_RES_12M)
 	info->size.w = 4032;
 	info->size.h = 3024;
 	info->start.x = 0;
-	info->start.y = 0;	
-	info->hts = 2250*2*2; 
+	info->start.y = 0;
+	info->hts = 2250*2*2;
 	info->min_vts = 3332;
 	info->pclk = 119952000;
-#else	
+#else
+	info->size.w = 3264;
+	info->size.h = 2448;
+	info->start.x = 0;
+	info->start.y = 0;
+	info->hts = 2250*2*2;
+	info->min_vts = 3332;
+	info->pclk = 119952000;
+#endif
+#else
 	info->size.w = 2048;
 	info->size.h = 1536;
 	info->start.x = 0;
