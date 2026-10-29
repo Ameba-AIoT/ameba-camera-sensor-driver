@@ -27,6 +27,7 @@
 #define abs(x) ((x) >= 0 ? (x) : -(x))
 #define ORIENTATION 0	//0=default, 1=rotate180
 #define SHORT_EXP_MAX 50
+#define Linear_vts_offset 6
 #define ANALOG_GAIN_MAX_RATIO 15.725f
 
 
@@ -709,7 +710,8 @@ static int sc231h_get_exposure_range(uint32_t isp_id, uint32_t vts,
 		//printf("\x1b[33m Linear %d\x1b[0m\n");
 
 		min_exposure[0] = 2* status->exp_step;
-		max_exposure[0] = ((2*vts - 11)/2+0.5) * status->exp_step;
+		//max_exposure[0] = ((2*vts - 11)/2+0.5) * status->exp_step;
+		max_exposure[0] = vts  * status->exp_step;
 		//printf("vts:%d  exp_step:%f.\r\n", vts, status->exp_step);
 		//printf("expusre_min = %.2f , expusre_max = %1.f\n", min_exposure[0],max_exposure[0]);
 
@@ -895,7 +897,7 @@ static int sc231h_get_exposure_gain_info(uint32_t isp_id,
 	}
 	else{
 		i = 0;
-		
+		vts = vts + Linear_vts_offset;
 		
 		/* set vts */
 		if (abs(status->last_vts - vts) > 0.001f) {
@@ -907,7 +909,7 @@ static int sc231h_get_exposure_gain_info(uint32_t isp_id,
 		/* set exposure */	
 		if (abs(status->last_exposure[0] - exp_gain->exposure[0]) > 0.001f) {
 			exposure_rows[0] = exp_gain->exposure[0] / status->exp_step + 0.5f;
-			exposure_rows[0] = clip_d_word(exposure_rows[0], 1, (vts  - 6));
+			exposure_rows[0] = clip_d_word(exposure_rows[0], 1, (vts  - Linear_vts_offset));
 			exposure_step = exposure_rows[0] << 1;			//in the unit of half line
 			exposure_step = exposure_step << 4;
 			
