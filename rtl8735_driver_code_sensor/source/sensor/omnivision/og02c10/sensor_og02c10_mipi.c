@@ -33,7 +33,12 @@
 #define ANALOG_GAIN_MAX 0x7C0										/* 15.5x × 128 = min(sensor max 15.5x, 16x ISP cap) */
 
 #define HD_MODE	1			/* 0=Full_Crop, 1=720p */
-
+/*	
+	0=normal mode
+	1=enable slave mode
+	2=external trigger mode
+*/
+#define TRIGGER_MODE	0
 
 struct fps_info {
 	float fps;
@@ -1808,10 +1813,17 @@ static struct rts_isp_i2c_reg g_og02c10_i2c_init_1280_720[] = {
 	{0x380c, 0x07},
 	{0x380d, 0x70},
 	{0x380e, 0x03},
-	{0x380f, 0x42}
+	{0x380f, 0x42},
 };
+
 static struct rts_isp_i2c_reg g_og02c10_i2c_init_steaming[] = {
 	{0x0100, 0x01}
+};
+
+static struct rts_isp_i2c_reg g_og02c10_i2c_init_slave_mode[] = {
+	{0x3660, 0x2a},
+	{0x3823, 0x10},
+	{0x382E, 0xC1},
 };
 
 /* @ANALOG_GAIN_TABLE: spec →gain coefficients, mapping formula */
@@ -1919,7 +1931,11 @@ static int og02c10_get_init_info(uint32_t isp_id,
 				set_init_i2c_regs(info->sensor_regs[2],
 						g_og02c10_i2c_init_1280_720, 1000);
 				set_init_i2c_regs(info->sensor_regs[3],
-						g_og02c10_i2c_init_steaming, 1000);
+						g_og02c10_i2c_init_steaming, 10000);
+			#if (TRIGGER_MODE==1)
+				set_init_i2c_regs(info->sensor_regs[4],
+						g_og02c10_i2c_init_slave_mode, 1000);
+			#endif
 
 		#endif
 			info->interface.interface = SNR_INTERFACE_MIPI;
@@ -2220,19 +2236,19 @@ static int og02c10_set_mirror_flip(uint32_t isp_id,
 			case 0: // Normal
 			default:
 				set_sync_i2c(&reg[i++], 0x3820, 0x80);
-				set_sync_i2c(&reg[i++], 0x3821, 0x00);
+				set_sync_i2c(&reg[i++], 0x3821, 0x04);
 			break;
 			case 1: // Mirror
 				set_sync_i2c(&reg[i++], 0x3820, 0x80);
-				set_sync_i2c(&reg[i++], 0x3821, 0x04);
+				set_sync_i2c(&reg[i++], 0x3821, 0x00);
 			break;
 			case 2: // Vflip
 				set_sync_i2c(&reg[i++], 0x3820, 0x84);
-				set_sync_i2c(&reg[i++], 0x3821, 0x00);
+				set_sync_i2c(&reg[i++], 0x3821, 0x04);
 			break;
 			case 3: // Rotate
 				set_sync_i2c(&reg[i++], 0x3820, 0x84);
-				set_sync_i2c(&reg[i++], 0x3821, 0x04);
+				set_sync_i2c(&reg[i++], 0x3821, 0x00);
 			break;
 		}
 	#else
@@ -2241,19 +2257,27 @@ static int og02c10_set_mirror_flip(uint32_t isp_id,
 			case 0: // Normal
 			default:
 				set_sync_i2c(&reg[i++], 0x3820, 0x80);
-				set_sync_i2c(&reg[i++], 0x3821, 0x00);
+				set_sync_i2c(&reg[i++], 0x3821, 0x04);
+				set_sync_i2c(&reg[i++], 0x3801, 0xB1);
+				set_sync_i2c(&reg[i++], 0x3803, 0x10);
 			break;
 			case 1: // Mirror
 				set_sync_i2c(&reg[i++], 0x3820, 0x80);
-				set_sync_i2c(&reg[i++], 0x3821, 0x04);
+				set_sync_i2c(&reg[i++], 0x3821, 0x00);
+				set_sync_i2c(&reg[i++], 0x3801, 0xB0);
+				set_sync_i2c(&reg[i++], 0x3803, 0x10);
 			break;
 			case 2: // Vflip
 				set_sync_i2c(&reg[i++], 0x3820, 0x84);
-				set_sync_i2c(&reg[i++], 0x3821, 0x00);
+				set_sync_i2c(&reg[i++], 0x3821, 0x04);
+				set_sync_i2c(&reg[i++], 0x3801, 0xB1);
+				set_sync_i2c(&reg[i++], 0x3803, 0x11);
 			break;
 			case 3: // Rotate
 				set_sync_i2c(&reg[i++], 0x3820, 0x84);
-				set_sync_i2c(&reg[i++], 0x3821, 0x04);
+				set_sync_i2c(&reg[i++], 0x3821, 0x00);
+				set_sync_i2c(&reg[i++], 0x3801, 0xB0);
+				set_sync_i2c(&reg[i++], 0x3803, 0x11);
 			break;
 
 		}
