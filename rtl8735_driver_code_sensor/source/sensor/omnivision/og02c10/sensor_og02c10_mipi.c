@@ -1810,10 +1810,51 @@ static struct rts_isp_i2c_reg g_og02c10_i2c_init_1280_720[] = {
 	{0x3809, 0x00},
 	{0x380a, 0x02},
 	{0x380b, 0xD0},
-	{0x380c, 0x07},
-	{0x380d, 0x70},
-	{0x380e, 0x03},
-	{0x380f, 0x42},
+#if 1
+	/*
+	original timing
+	HTS: 1984 (row time: 9.916*2 = 19.83 us)
+	VTS: 834
+	*/
+	{0x380c, 0x07},	//0x07
+	{0x380d, 0x70},	//0x70
+	{0x380e, 0x03},	//0x03
+	{0x380f, 0x42},	//0x42
+#else
+	/*
+	experiment timing
+	HTS: 1504 (row time: 7.83*2 = 15.66us)
+	VTS: 1054
+	*/
+	{0x380c, 0x05},	//0x07
+	{0x380d, 0xe0},	//0x70
+	{0x380e, 0x04},	//0x03
+	{0x380f, 0x1E},	//0x42
+#endif
+};
+
+static struct rts_isp_i2c_reg g_og02c10_i2c_init_960_720[] = {
+	/* 1280x720 30fps MCLK24MHz MIPI1000000000Mbps PCK200MHz 2Lane 10bit */
+	{0x3800, 0x01},	//0x00
+	{0x3801, 0x51},	//0xb0
+	{0x3802, 0x01},
+	{0x3803, 0x10},
+	{0x3804, 0x05},
+	{0x3805, 0xBF},
+	{0x3806, 0x03},
+	{0x3807, 0xEF},
+	{0x3810, 0x00},
+	{0x3811, 0x08},
+	{0x3812, 0x00},
+	{0x3813, 0x09},
+	{0x3808, 0x03},	//0x05
+	{0x3809, 0xC0},	//0x00
+	{0x380a, 0x02},
+	{0x380b, 0xD0},
+	{0x380c, 0x04},	//0x07
+	{0x380d, 0x80},	//0x70
+	{0x380e, 0x04},	//0x03
+	{0x380f, 0x56},	//0x42
 };
 
 static struct rts_isp_i2c_reg g_og02c10_i2c_init_steaming[] = {
@@ -1877,7 +1918,7 @@ static int og02c10_get_info(uint32_t isp_id, struct rts_isp_sensor_info *info)
 	up->num = i;
 
 	i = 0;
-	set_power_item(&down->items[i++], SNR_HCLK, CLK_24M, 22);
+	set_power_item(&down->items[i++], SNR_HCLK, 0, 22);
 	set_power_item(&down->items[i++], SNR_RST_GPIO, GPIO_LOW, 0);
 	set_power_item(&down->items[i++], SNR_HCLK, CLK_NONE, 0);
 	down->num = i;
@@ -1924,14 +1965,11 @@ static int og02c10_get_init_info(uint32_t isp_id,
 				set_init_i2c_regs(info->sensor_regs[3],
 						g_og02c10_i2c_init_steaming, 1000);
 			#else
-				set_init_i2c_regs(info->sensor_regs[0],
-						g_og02c10_i2c_init_regs, 1000);
-				set_init_i2c_regs(info->sensor_regs[1],
-						g_og02c10_i2c_init_regs_1, 1000);
-				set_init_i2c_regs(info->sensor_regs[2],
-						g_og02c10_i2c_init_1280_720, 1000);
-				set_init_i2c_regs(info->sensor_regs[3],
-						g_og02c10_i2c_init_steaming, 10000);
+				set_init_i2c_regs(info->sensor_regs[0], g_og02c10_i2c_init_regs, 1000);
+				set_init_i2c_regs(info->sensor_regs[1], g_og02c10_i2c_init_regs_1, 1000);
+				set_init_i2c_regs(info->sensor_regs[2], g_og02c10_i2c_init_1280_720, 1000);
+				//set_init_i2c_regs(info->sensor_regs[2], g_og02c10_i2c_init_960_720, 1000);
+				set_init_i2c_regs(info->sensor_regs[3], g_og02c10_i2c_init_steaming, 10000);
 			#if (TRIGGER_MODE==1)
 				set_init_i2c_regs(info->sensor_regs[4],
 						g_og02c10_i2c_init_slave_mode, 1000);
