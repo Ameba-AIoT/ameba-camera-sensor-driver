@@ -1,6 +1,9 @@
 
 
 
+SHA-1: 4aa30521ab8b40b50df529bda9536721310c1a3b
+* fix(sensor): update ov12890 sensor driver
+
 SHA-1: 7da9aa7c954523f75602814132c49e39c5647134
 * [sensor] update sensor driver (gc4693)
 
