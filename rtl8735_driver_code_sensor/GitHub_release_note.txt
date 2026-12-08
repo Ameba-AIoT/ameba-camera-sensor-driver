@@ -1,6 +1,9 @@
 
 
 
+SHA-1: 6b094d65b0ff8fc66139ecd0efe54be01425d8fc
+* feat(sensor): update og02c10 sensor driver
+
 SHA-1: 4aa30521ab8b40b50df529bda9536721310c1a3b
 * fix(sensor): update ov12890 sensor driver
 
