@@ -33,6 +33,7 @@
 #define ORIENTATION 0												/* Default sensor mirror and flip mode => 0:default, 1:rotate180 */
 #define SENSOR_MIN_EXP_LINE 8.0
 #define SENSOR_MIN_EXP_LINE_VHDR_OFF 1.0
+#define SENSOR_SHORT_EXP_EXIT_THD_DEFAULT 1024						/* Default exit threshold: 1024 / 256 = 4x min short exposure */
 
 
 struct fps_info {
@@ -45,7 +46,8 @@ struct fps_info {
 struct gc4663_status {
 	enum rts_isp_sensor_hdr_mode hdr;
 	float exp_step;
-	float last_exposure[2];
+	float last_exposure;											/* Linear: last written exposure */
+	uint16_t last_exp_lines[2];										/* HDR: last written exposure lines (after clamping) */
 	uint32_t last_vts;
 	uint16_t min_vts;
 	uint8_t gain_reg_num;
@@ -621,8 +623,22 @@ static int gc4663_start(uint32_t isp_id)
 
 	status = &g_status[isp_id];
 
-	status->last_exposure[0] = 0;
-	status->last_exposure[1] = 0;
+	status->last_exposure = 0;
+	status->last_exp_lines[0] = 0;
+	status->last_exp_lines[1] = 0;
+
+	/* Short exposure mode (TNR off when the short exposure hits the
+	 * minimum) is enabled by default. rtsv_ctrl_handler_setup() runs right
+	 * before this callback (in mod_control_start_isp()) and applies the
+	 * default value (0) of RTS_V4L2_CID_SENSOR_SHORT_EXP_THD, so the
+	 * default has to be set here for the threshold to take effect without
+	 * an explicit hal_video_isp_ctrl(RTSV_SENSOR_SHORT_EXP_THD, 1, 1024)
+	 * call. A non-zero value means the application configured it
+	 * explicitly. It can still be disabled at runtime with
+	 * ATIC=1,61475,0.
+	 */
+	if (!status->short_exp_mode_exit_thd)
+		status->short_exp_mode_exit_thd = SENSOR_SHORT_EXP_EXIT_THD_DEFAULT;
 
 	return RTS_ISP_OK;
 }
@@ -771,12 +787,12 @@ static int gc4663_get_exposure_gain_info(uint32_t isp_id,
 		}
 
 		/* set exposure */
-		if (abs(status->last_exposure[0] - exp_gain->exposure[0]) > 0.001f) {
+		if (abs(status->last_exposure - exp_gain->exposure[0]) > 0.001f) {
 			exp_lines[0] = (float)(exp_gain->exposure[0] / status->exp_step + 0.5f);
 			set_sync_i2c(&reg[i++], 0x0202, exp_lines[0] >> 8);
 			set_sync_i2c(&reg[i++], 0x0203, exp_lines[0] & 0xff);
 
-			status->last_exposure[0] = exp_gain->exposure[0];
+			status->last_exposure = exp_gain->exposure[0];
 		}
 	} else {
 		for (i = 0; i < 2; i++) {
@@ -822,18 +838,18 @@ static int gc4663_get_exposure_gain_info(uint32_t isp_id,
 		}
 
 		/* set exposure */
-		if (abs(status->last_exposure[1] - exp_gain->exposure[1]) > 0.001f) {
+		if (status->last_exp_lines[1] != exp_lines[1]) {
 			set_sync_i2c(&reg[i++], 0x0200, exp_lines[1] >> 8);
 			set_sync_i2c(&reg[i++], 0x0201, exp_lines[1] & 0xff);
 
-			status->last_exposure[1] = exp_gain->exposure[1];
+			status->last_exp_lines[1] = exp_lines[1];
 		}
 
-		if (abs(status->last_exposure[0] - exp_gain->exposure[0]) > 0.001f) {
+		if (status->last_exp_lines[0] != exp_lines[0]) {
 			set_sync_i2c(&reg[i++], 0x0202, exp_lines[0] >> 8);
 			set_sync_i2c(&reg[i++], 0x0203, exp_lines[0] & 0xff);
 
-			status->last_exposure[0] = exp_gain->exposure[0];
+			status->last_exp_lines[0] = exp_lines[0];
 		}
 	}
 
