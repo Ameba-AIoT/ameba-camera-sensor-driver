@@ -5,15 +5,33 @@
  */
 
 #include <stdio.h>
+#include <platform_conf.h>
+#include <isp_reg_lib.h>
 #include <sensor_entry.h>
 #include "rts_isp_sensor_lib.h"
 
+/* #define DEBUG */
+#ifdef DEBUG
+#define debug(fmt, ...) printf(fmt, ##__VA_ARGS__)
+#else
+#define debug(fmt, ...)
+#endif
+
 #define SUPPORTED_ISP_NUM 1
 #define RTS_ISP_HDR_CHAN_MAX 2
+
 #define ARRAY_SIZE(array) (sizeof(array) / sizeof(array[0]))
 #define abs(x) ((x) >= 0 ? (x) : -(x))
+
 #define ORIENTATION 0	//0=default, 1=rotate180
 #define PROJECT_BIRNNO	0
+
+enum {
+	NORMAL_LINEAR_MODE=0,
+	DCG_MODE
+};
+
+static int sensor_mode = DCG_MODE;	//0=NORMAL_LINEAR, 1=DCG
 
 struct fps_info {
 	float fps;
@@ -32,11 +50,19 @@ struct ps5262_status {
 
 static struct ps5262_status g_status[SUPPORTED_ISP_NUM] = {[0].hdr = LINEAR_MODE};
 
-static const struct fps_info g_ps5262_fps_info_asic[] = {
+static const struct fps_info g_ps5262_fps_info_asic_normal_linear[] = {
+	//{30.0f, 2700, 160000000},
+	//{30.0f, 2200, 74250000},
 	{30.0f, 2370, 80000000},
 };
 
-static struct rts_isp_i2c_reg g_ps5262_i2c_init_regs_asic[] = {
+static const struct fps_info g_ps5262_fps_info_asic_dcg[] = {
+	//{30.0f, 2400, 81000000},
+	//{30.0f, 2667, 90000000},
+	{30.0f, 2667, 90000000},
+};
+
+static struct rts_isp_i2c_reg g_ps5262_i2c_init_regs_asic_normal_linear[] = {
 	//PS319_5262_1928x1088_27M_30fps_Pxclk74p25M_MIPI_2Lane_RAW10_400Mbps_NonImgSyn_20210429_B04A_reduce.asc
 	{0x56FF, 0x00}, //Zako, 2025.07.28 clear MD interrupt pin
 	{0x410B, 0x83}, //Cmd_Sw_TriState=1
@@ -77,12 +103,59 @@ static struct rts_isp_i2c_reg g_ps5262_i2c_init_regs_asic[] = {
 	{0x010F, 0x01}, //Sensor_EnH[0]=1
 };
 
-#define SLAVE_ADDR_NUM 2
-#define SLAVE_ADDR_0 0x48	//0x90(I2C_ID_SEL=low, Default)
-#define SLAVE_ADDR_1 0x4C	//0x98(I2C_ID_SEL=high)
+static struct rts_isp_i2c_reg g_ps5262_i2c_init_regs_asic_dcg[] = {
+	//PS319_5262_1928x1088_24M_30fps_Pxclk81M_MIPI_2Lane_RAW12_540Mbps_ImgSyn_20210630_B05A_reduce_Ameba.asc (DCG)
+	{0x56FF, 0x00}, //Zako, 2025.07.28 clear MD interrupt pin
+	{0x410B, 0x83},
+	{0x0110, 0x01},
+	{0x0114, 0x12},
+	{0x0115, 0xC0},
+	{0x015E, 0x10},
+	{0x4178, 0xB0},
+	{0x4179, 0x5A},
+	{0x0225, 0x11},
+	{0x0242, 0x11},
+	{0x0247, 0x19},
+	{0x0248, 0x61},
+	{0x4212, 0xC0},
+	{0x0233, 0x46},
+	{0x0622, 0x05},
+	{0x0623, 0xF3},
+	{0x0624, 0x07},
+	{0x0625, 0xCA},
+	{0x0626, 0x0D},
+	{0x0627, 0x3C},
+	{0x0654, 0x01},
+	{0x0655, 0xF5},
+	{0x0657, 0x19},
+	{0x0659, 0x90},
+	{0x065B, 0x2B},
+	{0x0664, 0x02},
+	{0x0665, 0xBC},
+	{0x0697, 0x0C},
+	{0x06A3, 0x40},
+	{0x06AC, 0x08},
+	{0x0906, 0x08},
+	{0x0908, 0x1C},
+	{0x090F, 0x08},
+	{0x0911, 0x1C},
+	{0x0919, 0x03},
+	{0x091A, 0x03},
+	{0x0B08, 0xE0},
+	{0x0B0C, 0x00},
+	{0x0D00, 0x01},
+	{0x1200, 0x00},
+	{0x1201, 0x01},
+	{0x1415, 0x05},
+	{0x1417, 0x04},
+	{0x1418, 0x03},
+	{0x1406, 0x05}, //MIPI 12bit=05,14bit=06
+	{0x145B, 0x10},
+	{0x140F, 0x01},
+	{0x0111, 0x01},//UpdateFlag[0]=1
+	{0x010F, 0x01},//Sensor_EnH[0]=1
 
-uint32_t slave_addr_list[SLAVE_ADDR_NUM] = { SLAVE_ADDR_0, SLAVE_ADDR_1 };
-uint32_t real_slave_addr = SLAVE_ADDR_0;
+};
 
 static int ps5262_get_info(uint32_t isp_id, struct rts_isp_sensor_info *info)
 {
@@ -94,13 +167,22 @@ static int ps5262_get_info(uint32_t isp_id, struct rts_isp_sensor_info *info)
 		return -RTS_ISP_EINVAL;
 
 
-	info->modes.mode[0].hdr = LINEAR_MODE;//RTS_ISP_HDR_NONE;
-	info->modes.mode[0].size.w = 1920;
-	info->modes.mode[0].size.h = 1080;
-	info->modes.mode[0].fps = g_ps5262_fps_info_asic[0].fps;
-	info->modes.num = 1;
-	
-	info->i2c.i2c_id = real_slave_addr;
+	i = 0;
+	if (sensor_mode == DCG_MODE) {
+		info->modes.mode[i].hdr = LINEAR_MODE;
+		info->modes.mode[i].size.w = 1920;
+		info->modes.mode[i].size.h = 1080;
+		info->modes.mode[i].fps = g_ps5262_fps_info_asic_dcg[0].fps;
+	} else {
+		info->modes.mode[i].hdr = LINEAR_MODE;
+		info->modes.mode[i].size.w = 1920;
+		info->modes.mode[i].size.h = 1080;
+		info->modes.mode[i].fps = g_ps5262_fps_info_asic_normal_linear[0].fps;
+	}
+	i++;
+	info->modes.num = i;
+
+	info->i2c.i2c_id = 0x48;
 	info->i2c.addr_len = 2;
 	info->i2c.data_len = 1;
 
@@ -108,15 +190,23 @@ static int ps5262_get_info(uint32_t isp_id, struct rts_isp_sensor_info *info)
 
 	i = 0;
 #if(!PROJECT_BIRNNO)
+	set_power_item(&up->items[i++], SNR_HCLK, 0, 0);
 	set_power_item(&up->items[i++], SNR_RST_GPIO, GPIO_LOW, 0);
-	set_power_item(&up->items[i++], SNR_RST_GPIO, GPIO_HIGH, 0);
+	set_power_item(&up->items[i++], SNR_PWDN_GPIO, GPIO_LOW, 0);
+	set_power_item(&up->items[i++], SNR_RST_GPIO, GPIO_HIGH, 5000);
+	if (sensor_mode == DCG_MODE) {
+		set_power_item(&up->items[i++], SNR_HCLK, CLK_24M, 50000);
+	} else {
+		set_power_item(&up->items[i++], SNR_HCLK, CLK_27M, 50000);
+	}
 #endif
-	set_power_item(&up->items[i++], SNR_HCLK, CLK_27M, 50000);
 	up->num = i;
 	i = 0;
+#if(!PROJECT_BIRNNO)
 	//set_power_item(&down->items[i++], SNR_RST_GPIO, GPIO_LOW, 5000);
 	//set_power_item(&down->items[i++], SNR_PWDN_GPIO, GPIO_HIGH, 10000);
 	set_power_item(&down->items[i++], SNR_HCLK, 0, 1000);
+#endif
 	down->num = i;
 		
 	return RTS_ISP_OK;
@@ -125,12 +215,22 @@ static int ps5262_get_info(uint32_t isp_id, struct rts_isp_sensor_info *info)
 static const struct fps_info *ps5262_get_fps_info(uint16_t fps)
 {
 	int i;
-	for (i = 0; i < ARRAY_SIZE(g_ps5262_fps_info_asic); i++)
-		if (fps == (int)g_ps5262_fps_info_asic[i].fps)
-			break;
-	if (i == ARRAY_SIZE(g_ps5262_fps_info_asic))
-		return NULL;
-	return &g_ps5262_fps_info_asic[i];
+
+	if (sensor_mode == DCG_MODE) {
+		for (i = 0; i < ARRAY_SIZE(g_ps5262_fps_info_asic_dcg); i++)
+			if (fps == (int)g_ps5262_fps_info_asic_dcg[i].fps)
+				break;
+		if (i == ARRAY_SIZE(g_ps5262_fps_info_asic_dcg))
+			return NULL;
+		return &g_ps5262_fps_info_asic_dcg[i];
+	} else {
+		for (i = 0; i < ARRAY_SIZE(g_ps5262_fps_info_asic_normal_linear); i++)
+			if (fps == (int)g_ps5262_fps_info_asic_normal_linear[i].fps)
+				break;
+		if (i == ARRAY_SIZE(g_ps5262_fps_info_asic_normal_linear))
+			return NULL;
+		return &g_ps5262_fps_info_asic_normal_linear[i];
+	}
 
 }
 
@@ -149,23 +249,49 @@ static int ps5262_get_init_info(uint32_t isp_id,
 	if (!sfps_info)
 		return -RTS_ISP_EINVAL;
 
-	set_init_i2c_regs(info->sensor_regs[0], g_ps5262_i2c_init_regs_asic, 5);
-	info->interface.mipi.lanes = MIPI_LANE0 | MIPI_LANE1;
-	info->interface.interface = SNR_INTERFACE_MIPI;
-	info->interface.mipi.hs_term = 0x4;
-	info->interface.type = RAW_SENSOR;
-	info->interface.bit_depth = SNR_10BIT;
-	info->mipi_behavor = NONE_HDR;
-	info->size.w = 1928;
-	info->size.h = 1088;
-	info->start.x = 0;
-	info->start.y = 1;
-	info->hts = sfps_info->hts;
-	info->pclk = sfps_info->clk;
-	info->min_vts = status->min_vts = 1125;
-	info->max_vts = info->min_vts * 30;
+	if (sensor_mode == DCG_MODE) {
+		printf("ps5262_get_init_info DCG mode\n\r");
+		set_init_i2c_regs(info->sensor_regs[0],
+				  g_ps5262_i2c_init_regs_asic_dcg, 5);
+		info->interface.interface = SNR_INTERFACE_MIPI;
+		info->interface.mipi.lanes = MIPI_LANE0 | MIPI_LANE1;
+		info->interface.mipi.hs_term = 0x2;
+		info->interface.type = RAW_SENSOR;
+		info->interface.bit_depth = SNR_12BIT;
+		info->mipi_behavor = NONE_HDR;
+		info->size.w = 1928;
+		info->size.h = 1088;
+		info->start.x = 0;
+		info->start.y = 1;
+		info->hts = sfps_info->hts;
+		info->pclk = sfps_info->clk;
+		info->min_vts = status->min_vts = 1125;
+		info->max_vts = info->min_vts * 30;
+		status->exp_step = 1e6 * info->hts / info->pclk; /* 2667 / 90 = 29.63us*/
 
-	status->exp_step = 1e6 * info->hts / info->pclk; /* us */
+	} else {
+		printf("ps5262_get_init_info normal linear mode\n\r");
+		set_init_i2c_regs(info->sensor_regs[0],
+				  g_ps5262_i2c_init_regs_asic_normal_linear, 5);
+		info->interface.interface = SNR_INTERFACE_MIPI;
+		info->interface.mipi.lanes = MIPI_LANE0 | MIPI_LANE1;
+		info->interface.mipi.hs_term = 0x2;
+		info->interface.type = RAW_SENSOR;
+		info->interface.bit_depth = SNR_10BIT;
+		info->mipi_behavor = NONE_HDR;
+		info->size.w = 1928;
+		info->size.h = 1088;
+		info->start.x = 0;
+		info->start.y = 1;
+		info->hts = sfps_info->hts;
+		info->pclk = sfps_info->clk;
+		info->min_vts = status->min_vts = 1125;
+	info->max_vts = info->min_vts * 30;
+		
+		status->exp_step = 1e6 * info->hts / info->pclk; /* us */
+
+	}
+
 	return RTS_ISP_OK;
 }
 static int ps5262_start(uint32_t isp_id)
@@ -319,7 +445,7 @@ static int ps5262_get_exposure_gain_info(uint32_t isp_id,
 static int ps5262_set_mirror_flip(uint32_t isp_id,
 								  struct rts_isp_sensor_mirror_flip *mf_info)
 {
-	int i;
+int i;
 	uint16_t bySnrImgDir;
 	struct rts_isp_sync_reg *reg;
 
@@ -327,7 +453,6 @@ static int ps5262_set_mirror_flip(uint32_t isp_id,
 	bySnrImgDir = (mf_info->flip_en != 0) << 1 | bySnrImgDir;
 	mf_info->delay_frames = 1;
 
-	/*
 	i = 0;
 	reg = mf_info->regs.reg;
 	switch(bySnrImgDir)//
@@ -394,7 +519,7 @@ static int ps5262_set_mirror_flip(uint32_t isp_id,
 			break;
 	#endif
 	}
-	*/
+
 	mf_info->regs.num = i;
 	return RTS_ISP_OK;
 }
@@ -404,14 +529,6 @@ static int ps5262_check(uint32_t isp_id)
 	int ret;
 	int id;
 	struct rts_isp_i2c_reg reg;
-	int idx = sensor_get_slave_addr_idx();
-
-	if (idx >= SLAVE_ADDR_NUM)
-		return -RTS_ISP_EINVAL;
-
-	real_slave_addr = slave_addr_list[idx];
-
-    rts_isp_sensor_access_prepare();
 
 	reg.addr = 0x4100;
 	ret = rts_isp_read_sensor_reg(isp_id, &reg);
@@ -431,11 +548,6 @@ static int ps5262_check(uint32_t isp_id)
 		return -RTS_ISP_EINVAL;
 }
 
-static int ps5262_get_slave_addr_num(uint32_t isp_id)
-{
-	return SLAVE_ADDR_NUM;
-}
-
 static const struct rts_isp_sensor_ops ps5262_ops = {
 	.ops_version = SENSOR_OPS_VERSION,
 	.name = "ps5262",
@@ -449,7 +561,6 @@ static const struct rts_isp_sensor_ops ps5262_ops = {
 	.get_exposure_gain_info = ps5262_get_exposure_gain_info,
 	.set_mirror_flip = ps5262_set_mirror_flip,
 	.check = ps5262_check,
-	.get_slave_addr_num = ps5262_get_slave_addr_num,
 
 };
 
@@ -458,4 +569,3 @@ const struct rts_isp_sensor_ops *rts_isp_get_sensor_ops(void)
 {
 	return &ps5262_ops;
 }
-
