@@ -529,8 +529,8 @@ static int sc231h_get_info(uint32_t isp_id, struct rts_isp_sensor_info *info)
 	info->modes.mode[i].fps = g_sc231h_fps_info_asic[0].fps;			//@MLCK=24MHz
 	i++;
 	info->modes.mode[i].hdr = HDR_MODE;
-	info->modes.mode[i].size.w = 2560;
-	info->modes.mode[i].size.h = 1440;
+	info->modes.mode[i].size.w = 1920;
+	info->modes.mode[i].size.h = 1080;
 	info->modes.mode[i].fps = g_sc231h_fps_info_asic_hdr[0].fps;			//@MLCK=24MHz
 	i++;
 	info->modes.num = i;
