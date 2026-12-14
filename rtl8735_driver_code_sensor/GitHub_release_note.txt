@@ -1,6 +1,9 @@
 
 
 
+SHA-1: 1f6acd178b38961b1faf5297863192741d7b315f
+* fix(sensor): update gc4663 short exp exit threshold
+
 SHA-1: 6b094d65b0ff8fc66139ecd0efe54be01425d8fc
 * feat(sensor): update og02c10 sensor driver
 
